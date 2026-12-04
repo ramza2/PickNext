@@ -201,7 +201,11 @@ src/
 ├─ scripts/verify-collection-write-api.mjs
 ├─ scripts/verify-item-write-api.mjs
 ├─ scripts/verify-item-write-flow.mjs
+├─ scripts/verify-collection-picker-create.mjs
+├─ scripts/verify-collection-picker-create-browser.mjs
 ├─ scripts/verify-collection-item-quick-actions.mjs
+├─ harness/collection-create.html
+├─ harness/collection-create-main.tsx
 └─ app/
    ├─ App.tsx
    ├─ hooks/useHomeReadData.ts
@@ -255,6 +259,8 @@ node scripts/verify-collection-item-quick-actions.mjs
 node scripts/verify-item-write-api.mjs
 node scripts/verify-item-write-flow.mjs
 node scripts/verify-collection-write-api.mjs
+node scripts/verify-collection-picker-create.mjs
+node scripts/verify-collection-picker-create-browser.mjs
 node scripts/verify-delete-api.mjs
 node scripts/verify-pwa-build.mjs
 node scripts/verify-pwa-nginx.mjs
