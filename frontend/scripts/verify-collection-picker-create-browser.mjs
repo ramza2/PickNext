@@ -255,6 +255,42 @@ async function main() {
     apiLog = await page.evaluate(() => window.__apiLog);
     assert.equal(countCollectionPosts(apiLog), 1, "rapid clicks must POST once");
 
+    // --- ESC during pending create must keep parent + picker open ---
+    await page.evaluate(() => {
+      window.__apiLog = [];
+      window.__createDelayMs = 900;
+    });
+    await page.getByRole("button", { name: "변경" }).click();
+    await page.getByRole("button", { name: "새 Collection 만들기" }).click();
+    await page.locator("#collection-picker-create-name").fill("지연생성ESC");
+    await page.getByRole("button", { name: "생성 후 선택" }).click();
+    await page.getByRole("button", { name: "생성 중..." }).waitFor();
+    await page.keyboard.press("Escape");
+    // Parent item dialog must remain (bubble ESC swallowed by capture while pending).
+    await page.locator("[data-testid='parent-item-form']").waitFor();
+    assert.equal(
+      await page.locator("[data-testid='parent-closed']").count(),
+      0,
+      "parent form must stay open during pending ESC",
+    );
+    // Collection create popup must stay open (no view change / close while pending).
+    await page.locator("[data-collection-picker-portal='true']").waitFor();
+    await page.locator("#collection-picker-create-name").waitFor();
+    await page.waitForFunction(
+      () => document.querySelector("[data-testid='selected-collection']")?.textContent?.includes("지연생성ESC"),
+    );
+    assert.equal(
+      await page.locator("[data-testid='parent-item-form']").count(),
+      1,
+      "parent form must still be open after delayed create completes",
+    );
+    apiLog = await page.evaluate(() => window.__apiLog);
+    assert.equal(countCollectionPosts(apiLog), 1, "delayed create must POST once");
+    assert.equal(countItemWrites(apiLog), 0);
+    await page.evaluate(() => {
+      window.__createDelayMs = 0;
+    });
+
     // --- immediate mode ---
     await page.goto(`${base}/collection-create.html?mode=immediate`);
     await page.getByRole("button", { name: "새 Collection 만들기" }).click();

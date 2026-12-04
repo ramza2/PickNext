@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ApiCollection } from "../src/types/api";
 import { CollectionSelectField } from "../src/app/collections/CollectionSelectField";
@@ -16,12 +16,15 @@ declare global {
     __apiLog: LogEntry[];
     __failNextCreate: boolean;
     __duplicateNames: Set<string>;
+    /** Artificial delay (ms) applied to POST /collections responses. */
+    __createDelayMs: number;
   }
 }
 
 window.__apiLog = [];
 window.__failNextCreate = false;
 window.__duplicateNames = new Set<string>();
+window.__createDelayMs = 0;
 
 const collections = new Map<string, ApiCollection>([
   [
@@ -38,6 +41,11 @@ const collections = new Map<string, ApiCollection>([
     },
   ],
 ]);
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 const originalFetch = window.fetch.bind(window);
 
@@ -65,6 +73,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
 
   if (url.includes("/api/v1/collections") && method === "POST" && !url.match(/\/collections\/[^/]+$/)) {
+    await delay(window.__createDelayMs);
     if (window.__failNextCreate) {
       window.__failNextCreate = false;
       return new Response(JSON.stringify({ detail: "server error" }), {
@@ -127,53 +136,87 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 };
 
 function SelectModeHarness() {
+  const [parentOpen, setParentOpen] = useState(true);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
   const [title, setTitle] = useState("부모 폼 제목");
   const [parentSubmitCount, setParentSubmitCount] = useState(0);
   const [toasts, setToasts] = useState<string[]>([]);
 
-  return (
-    <div className="p-6 max-w-lg mx-auto space-y-4">
-      <h1 className="text-lg font-bold">select mode harness</h1>
-      <form
-        id="parent-item-form"
-        data-testid="parent-item-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setParentSubmitCount((count) => count + 1);
-        }}
-        className="space-y-3 border border-border rounded-xl p-4"
-      >
-        <label className="block text-sm">
-          제목
-          <input
-            data-testid="parent-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            className="mt-1 w-full border border-border rounded-lg px-3 py-2"
-          />
-        </label>
-        <CollectionSelectField
-          selected={selected}
-          showToast={(message) => setToasts((prev) => [...prev, message])}
-          onChange={(collection: ApiCollection | null) => {
-            setSelected(
-              collection ? { id: collection.id, name: collection.name } : null,
-            );
-          }}
-        />
+  // Mirror ItemFormModal: bubble-phase ESC closes the parent item dialog.
+  useEffect(() => {
+    if (!parentOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setParentOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [parentOpen]);
+
+  if (!parentOpen) {
+    return (
+      <div className="p-6 max-w-lg mx-auto space-y-4">
+        <p data-testid="parent-closed">부모 폼이 닫혔습니다.</p>
         <button
-          type="submit"
-          data-testid="parent-submit"
-          className="bg-primary text-white px-4 py-2 rounded-lg"
+          type="button"
+          data-testid="reopen-parent"
+          onClick={() => setParentOpen(true)}
+          className="border border-border px-3 py-2 rounded-lg"
         >
-          항목 저장
+          부모 폼 다시 열기
         </button>
-      </form>
-      <div data-testid="selected-collection">{selected ? `${selected.id}|${selected.name}` : ""}</div>
-      <div data-testid="parent-title-value">{title}</div>
-      <div data-testid="parent-submit-count">{parentSubmitCount}</div>
-      <div data-testid="toast-log">{toasts.join(" || ")}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
+      data-testid="parent-item-overlay"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-card w-full max-w-lg rounded-2xl p-6 space-y-4 shadow-2xl">
+        <h1 className="text-lg font-bold">select mode harness</h1>
+        <form
+          id="parent-item-form"
+          data-testid="parent-item-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setParentSubmitCount((count) => count + 1);
+          }}
+          className="space-y-3 border border-border rounded-xl p-4"
+        >
+          <label className="block text-sm">
+            제목
+            <input
+              data-testid="parent-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              className="mt-1 w-full border border-border rounded-lg px-3 py-2"
+            />
+          </label>
+          <CollectionSelectField
+            selected={selected}
+            showToast={(message) => setToasts((prev) => [...prev, message])}
+            onChange={(collection: ApiCollection | null) => {
+              setSelected(
+                collection ? { id: collection.id, name: collection.name } : null,
+              );
+            }}
+          />
+          <button
+            type="submit"
+            data-testid="parent-submit"
+            className="bg-primary text-white px-4 py-2 rounded-lg"
+          >
+            항목 저장
+          </button>
+        </form>
+        <div data-testid="selected-collection">{selected ? `${selected.id}|${selected.name}` : ""}</div>
+        <div data-testid="parent-title-value">{title}</div>
+        <div data-testid="parent-submit-count">{parentSubmitCount}</div>
+        <div data-testid="toast-log">{toasts.join(" || ")}</div>
+      </div>
     </div>
   );
 }

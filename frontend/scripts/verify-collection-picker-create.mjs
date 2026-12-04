@@ -39,11 +39,23 @@ const submitBtnWindow = picker.slice(submitBtnIdx, submitBtnIdx + 450);
 assert.match(submitBtnWindow, /stopPropagation\(\)/);
 assert.doesNotMatch(submitBtnWindow, /preventDefault\(\)/);
 
-// ESC closes topmost layer only (create → picker, picker → close) in capture phase.
+// ESC capture stays registered while open (including pending); always stops
+// propagation, and only changes view / closes when not pending.
+assert.match(picker, /if \(!open\) return undefined;/);
+assert.doesNotMatch(
+  picker,
+  /if \(!open \|\| pending\) return undefined;/,
+);
 assert.match(picker, /addEventListener\("keydown", onKeyDown, true\)/);
+assert.match(picker, /if \(pending\) return;/);
 assert.match(picker, /view === "create"/);
 assert.match(picker, /setView\("picker"\)/);
 assert.match(picker, /stopImmediatePropagation\(\)/);
+
+const harness = read("harness/collection-create-main.tsx");
+assert.match(harness, /addEventListener\("keydown", onKeyDown\)/);
+assert.match(harness, /__createDelayMs/);
+assert.match(harness, /setParentOpen\(false\)/);
 
 // Both modes remain wired.
 assert.match(picker, /mode: "immediate"/);

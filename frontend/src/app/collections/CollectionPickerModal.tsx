@@ -126,13 +126,15 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
   }, [open, view]);
 
   useEffect(() => {
-    if (!open || pending) return undefined;
+    if (!open) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      // Capture + stop so nested parent dialogs/forms do not also close.
+      // Always swallow ESC while open so a parent item dialog cannot close.
+      // When pending, keep the popup put (no view change / onClose).
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
+      if (pending) return;
       if (view === "create") {
         setView("picker");
         setCreateValidationError(null);
