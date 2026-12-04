@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent as ReactMouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronLeft, Plus, X } from "lucide-react";
 import {
   createCollection,
@@ -125,13 +126,26 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
   }, [open, view]);
 
   useEffect(() => {
-    if (!open || pending) return undefined;
+    if (!open) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // Always swallow ESC while open so a parent item dialog cannot close.
+      // When pending, keep the popup put (no view change / onClose).
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (pending) return;
+      if (view === "create") {
+        setView("picker");
+        setCreateValidationError(null);
+        setCreateServerError(null);
+        return;
+      }
+      onClose();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, pending, onClose]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, pending, onClose, view]);
 
   useEffect(() => {
     if (!open || view !== "picker") return undefined;
@@ -247,8 +261,23 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
     finishSelect(null);
   };
 
-  const handleCreate = async (event?: FormEvent) => {
+  const stopCreateEvent = (
+    event?: FormEvent | ReactMouseEvent | KeyboardEvent,
+  ) => {
     event?.preventDefault();
+    event?.stopPropagation();
+    if (event && "nativeEvent" in event) {
+      const native = event.nativeEvent;
+      if (typeof native.stopImmediatePropagation === "function") {
+        native.stopImmediatePropagation();
+      }
+    } else if (event && typeof (event as Event).stopImmediatePropagation === "function") {
+      (event as Event).stopImmediatePropagation();
+    }
+  };
+
+  const handleCreate = async (event?: FormEvent | ReactMouseEvent) => {
+    stopCreateEvent(event);
     if (pending) return;
 
     if (createdCollection) {
@@ -324,12 +353,15 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
       : (pending ? "추가 중..." : "추가"))
     : (pending ? "선택 중..." : "선택");
 
-  return (
+  // Portal out of any parent <form> (item register/edit) so create submit
+  // cannot nest HTML forms or trigger the outer item POST/PATCH.
+  return createPortal(
     <div
       className="fixed inset-0 bg-black/50 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 pb-16 sm:pb-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      data-collection-picker-portal="true"
       onClick={(event) => {
         event.stopPropagation();
         if (!pending) onClose();
@@ -503,7 +535,11 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
         ) : (
           <form
             className="px-5 py-4 flex flex-col gap-4"
-            onSubmit={(event) => void handleCreate(event)}
+            data-collection-create-form="true"
+            onSubmit={(event) => {
+              stopCreateEvent(event);
+              void handleCreate(event);
+            }}
           >
             <div>
               <label
@@ -560,6 +596,12 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
               <button
                 type="submit"
                 disabled={pending}
+                onClick={(event) => {
+                  // Do not preventDefault here — that would cancel form submit.
+                  // Only stop bubbling so a parent form never sees the click.
+                  event.stopPropagation();
+                  event.nativeEvent.stopImmediatePropagation?.();
+                }}
                 className="flex-1 bg-primary hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors text-sm disabled:opacity-50"
               >
                 {pending
@@ -574,6 +616,7 @@ export function CollectionPickerModal(props: CollectionPickerModalProps) {
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

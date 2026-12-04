@@ -201,7 +201,11 @@ src/
 ├─ scripts/verify-collection-write-api.mjs
 ├─ scripts/verify-item-write-api.mjs
 ├─ scripts/verify-item-write-flow.mjs
+├─ scripts/verify-collection-picker-create.mjs
+├─ scripts/verify-collection-picker-create-browser.mjs
 ├─ scripts/verify-collection-item-quick-actions.mjs
+├─ harness/collection-create.html
+├─ harness/collection-create-main.tsx
 └─ app/
    ├─ App.tsx
    ├─ hooks/useHomeReadData.ts
@@ -255,12 +259,28 @@ node scripts/verify-collection-item-quick-actions.mjs
 node scripts/verify-item-write-api.mjs
 node scripts/verify-item-write-flow.mjs
 node scripts/verify-collection-write-api.mjs
+node scripts/verify-collection-picker-create.mjs
+node scripts/verify-collection-picker-create-browser.mjs
 node scripts/verify-delete-api.mjs
 node scripts/verify-pwa-build.mjs
 node scripts/verify-pwa-nginx.mjs
 npx tsc --noEmit
 npm run build
 ```
+
+### Collection picker browser verify (`verify-collection-picker-create-browser.mjs`)
+
+Mocked-API Playwright harness (`harness/collection-create.html`). Prerequisites:
+
+1. Frontend dependencies installed (`npm ci` in `frontend/`).
+2. Playwright Chromium available locally, for example:
+   ```bash
+   npm install -D playwright
+   npx playwright install chromium
+   ```
+   The script imports `playwright` or `playwright-core` from `node_modules` and exits with code `2` if neither is present.
+3. Port `5179` free (harness Vite server).
+4. No backend/Docker required — fetch is mocked inside the harness.
 
 ## 원칙
 
